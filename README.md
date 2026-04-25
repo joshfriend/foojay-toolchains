@@ -100,6 +100,34 @@ Feel free to use either approach.
 
 For further information about using Toolchain Download Repositories consult the [Gradle Manual](https://docs.gradle.org/current/userguide/toolchains.html#sub:download_repositories).
 
+# Using a Proxy or Mirror for the Disco API
+
+By default the plugin talks to `https://api.foojay.io/disco/v3.0`.
+The base URL can be overridden, for example to route requests through a corporate proxy,
+a mirror, or an Artifactory repository that caches the foojay Disco API.
+
+The base URL is resolved in the following order:
+
+1. The JVM system property `org.gradle.toolchains.foojay.baseUrl`.
+2. The environment variable `FOOJAY_API_BASE_URL`.
+3. The default `https://api.foojay.io/disco/v3.0`.
+
+The configured value must be the root of the Disco API (the part before `/distributions`
+and `/packages`). For example, in `gradle.properties`:
+
+```properties
+systemProp.org.gradle.toolchains.foojay.baseUrl=https://artifactory.example.com/foojay-disco/v3.0
+```
+
+Or on the command line:
+
+```shell
+./gradlew build -Dorg.gradle.toolchains.foojay.baseUrl=https://artifactory.example.com/foojay-disco/v3.0
+```
+
+Note that the proxied service must expose the same request and response contract as the
+foojay Disco API, including the `pkg_download_redirect` link returned in package responses.
+
 # Matching Toolchain Specifications
 
 The main thing the plugin does is to match [Gradle's toolchain specifications](https://docs.gradle.org/current/javadoc/org/gradle/jvm/toolchain/JavaToolchainSpec.html) to foojay DiscoAPI distributions and packages.

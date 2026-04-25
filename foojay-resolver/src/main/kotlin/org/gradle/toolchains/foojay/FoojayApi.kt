@@ -20,14 +20,26 @@ private val CONNECT_TIMEOUT = SECONDS.toMillis(10).toInt()
 @Suppress("MagicNumber")
 private val READ_TIMEOUT = SECONDS.toMillis(20).toInt()
 
-private const val SCHEMA = "https"
+internal const val DEFAULT_API_BASE_URL = "https://api.foojay.io/disco/v3.0"
 
-private const val ENDPOINT_ROOT = "api.foojay.io/disco/v3.0"
-private const val DISTRIBUTIONS_ENDPOINT = "$ENDPOINT_ROOT/distributions"
-private const val PACKAGES_ENDPOINT = "$ENDPOINT_ROOT/packages"
+/**
+ * System / Gradle property that allows overriding the foojay Disco API base URL,
+ * for example to route requests through a proxy, mirror, or artifact repository.
+ *
+ * The value should be the root URL of the Disco API (the part before `/distributions`
+ * and `/packages`), e.g. `https://artifactory.example.com/foojay-disco/v3.0`.
+ */
+const val FOOJAY_API_BASE_URL_PROPERTY = "org.gradle.toolchains.foojay.baseUrl"
+
+private const val DISTRIBUTIONS_PATH = "distributions"
+private const val PACKAGES_PATH = "packages"
 
 @Suppress("UnstableApiUsage")
-class FoojayApi {
+class FoojayApi @JvmOverloads constructor(
+    baseUrl: String = resolveDefaultBaseUrl()
+) {
+
+    private val baseUrl: String = baseUrl.trimEnd('/')
 
     private val distributions = mutableListOf<Distribution>()
 
@@ -54,7 +66,7 @@ class FoojayApi {
     private fun fetchDistributionsIfMissing() {
         if (distributions.isEmpty()) {
             val con = createConnection(
-                DISTRIBUTIONS_ENDPOINT,
+                DISTRIBUTIONS_PATH,
                 mapOf("include_versions" to "true", "include_synonyms" to "true")
             )
             val json = readResponse(con)
@@ -72,7 +84,7 @@ class FoojayApi {
         }
 
         val con = createConnection(
-            PACKAGES_ENDPOINT,
+            PACKAGES_PATH,
             mapOf(
                 versionApiKey to "$version",
                 "distro" to distributionName,
@@ -88,8 +100,8 @@ class FoojayApi {
         return match(packages, architecture)
     }
 
-    private fun createConnection(endpoint: String, parameters: Map<String, String>): HttpURLConnection {
-        val url = URL("$SCHEMA://$endpoint?${toParameterString(parameters)}")
+    private fun createConnection(path: String, parameters: Map<String, String>): HttpURLConnection {
+        val url = URL("$baseUrl/$path?${toParameterString(parameters)}")
         val con = url.openConnection() as HttpURLConnection
         con.setRequestProperty("Content-Type", "application/json")
         con.requestMethod = "GET"
@@ -113,4 +125,20 @@ class FoojayApi {
     }
 
     private fun readContent(stream: InputStream) = stream.bufferedReader().use(BufferedReader::readText)
+}
+
+/**
+ * Resolves the default foojay Disco API base URL.
+ *
+ * Resolution order:
+ *   1. The JVM system property [FOOJAY_API_BASE_URL_PROPERTY], if set and non-blank.
+ *   2. The environment variable `FOOJAY_API_BASE_URL`, if set and non-blank.
+ *   3. [DEFAULT_API_BASE_URL].
+ */
+internal fun resolveDefaultBaseUrl(): String {
+    val fromSystemProperty = System.getProperty(FOOJAY_API_BASE_URL_PROPERTY)?.takeIf { it.isNotBlank() }
+    if (fromSystemProperty != null) return fromSystemProperty
+    val fromEnv = System.getenv("FOOJAY_API_BASE_URL")?.takeIf { it.isNotBlank() }
+    if (fromEnv != null) return fromEnv
+    return DEFAULT_API_BASE_URL
 }
